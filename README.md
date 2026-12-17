@@ -93,7 +93,7 @@ nothing.
 Deploys never synthesize narration: the site is built from the committed
 `src/data/audio-map.json`, and no workflow holds a VocaSync API key. After changing a post (or
 its voice, language or format), run `bun run sync` locally and commit `src/data/audio-map.json`
-before tagging a release. Every push and pull request runs `.github/workflows/ci.yml`: the
+before tagging a release. Pushes to `main` and every pull request run `.github/workflows/ci.yml`: the
 tests (`bun test`), a dry-run sync that fails if any post's narration in the map is out of
 date, the build, and a wrangler dry run; the deploy runs the same dry-run check and fails
 rather than synthesize. The deploy's Cloudflare API token lives in the `cloudflare-production`

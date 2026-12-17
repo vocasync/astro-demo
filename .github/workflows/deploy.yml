@@ -11,7 +11,7 @@
 #       gh workflow run deploy.yml --ref vX.Y.Z
 # A deploy never synthesizes narration: it builds from the committed src/data/audio-map.json and
 # fails, before building, if a dry-run sync reports any post out of date (as ci.yml checks on
-# every push). Run `bun run sync` locally and commit the map before tagging.
+# pushes to main and pull requests). Run `bun run sync` locally and commit the map before tagging.
 # Secret: CLOUDFLARE_API_TOKEN, only in the `cloudflare-production` environment (deployment
 # branches and tags: main, v*), which the deploy job runs in.
 # CF_BEACON_TOKEN (repository level; it is public in every page anyway) is the Cloudflare Web

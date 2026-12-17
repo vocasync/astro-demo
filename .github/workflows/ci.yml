@@ -1,6 +1,7 @@
-# Checks every push and pull request: the beacon helper's test, that the committed audio map
-# covers every post (a dry-run sync), the build, and the Worker config (a wrangler dry run, no
-# credentials).
+# Checks pushes to main and every pull request (a PR branch's pushes run it once, as the PR,
+# not twice; tag pushes don't run it, and deploy.yml repeats the audio-map check): the beacon
+# helper's test, that the committed audio map covers every post (a dry-run sync), the build, and
+# the Worker config (a wrangler dry run, no credentials).
 # The build here is `bun run build` alone: `bun run sync` exits 1 without VOCASYNC_API_KEY even
 # when nothing changed, and CI has no key. The dry run takes a dummy key: `vocasync sync --dry-run`
 # makes no API call (it stops before synthesis), it only compares each post with
@@ -11,6 +12,7 @@ name: ci
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
