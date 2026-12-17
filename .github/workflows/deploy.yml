@@ -112,12 +112,17 @@ jobs:
         run: bun install --frozen-lockfile
 
       # sync narrates only posts whose audio-map entry is out of date (ci.yml checks there are
-      # none); it needs VOCASYNC_API_KEY even when nothing changed.
-      - name: Sync and build
+      # none); it needs VOCASYNC_API_KEY even when nothing changed. Each secret reaches only the
+      # step that uses it.
+      - name: Sync
         env:
           VOCASYNC_API_KEY: ${{ secrets.VOCASYNC_API_KEY }}
+        run: bun run sync
+
+      - name: Build
+        env:
           PUBLIC_CF_BEACON_TOKEN: ${{ secrets.CF_BEACON_TOKEN }}
-        run: bun run sync && bun run build
+        run: bun run build
 
       - name: Deploy
         env:
@@ -132,5 +137,5 @@ jobs:
         run: |
           {
             echo "### Deployed astro-demo $TAG"
-            echo "Commit \`${SITE_SHA:0:7}\`, $(find dist -name '*.html' | wc -l) pages."
+            echo "Commit \`${SITE_SHA:0:7}\`, $(find dist -name '*.html' ! -name 404.html | wc -l) pages."
           } >> "$GITHUB_STEP_SUMMARY"
