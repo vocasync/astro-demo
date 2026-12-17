@@ -29,24 +29,29 @@ bun test             # unit tests (the Cloudflare beacon helper)
 ## Deploy (Cloudflare Workers)
 
 - **Production deploys only from a `v*` tag.** Pushing to `main` deploys nothing.
-  `.github/workflows/deploy.yml` runs `bun run sync && bun run build` at the tag and
-  `wrangler deploy`s `dist/`. It fails unless the run is on a `v*` tag (a manual dispatch
+  `.github/workflows/deploy.yml` builds the tag with `bun run build` and `wrangler deploy`s
+  `dist/`. It fails unless the run is on a `v*` tag (a manual dispatch
   too) and `package.json`'s version equals the tag. A tag push deploys only while the
   repository variable `AUTO_DEPLOY` is `true`; otherwise it ends green with a warning.
   If a tag push never starts a run (a dropped webhook), dispatch it at the tag, never
   re-tag: `gh workflow run deploy.yml --ref vX.Y.Z`.
-- **Secrets**: `CLOUDFLARE_API_TOKEN` and `VOCASYNC_API_KEY` live in the GitHub environment
+- **Deploys never synthesize.** No workflow runs a real `bun run sync` or holds a VocaSync
+  API key: the site builds from the committed `src/data/audio-map.json`. When post content
+  or per-post voice/language/format changes, run `bun run sync` locally and commit the map
+  **before tagging**. `deploy.yml` fails before building if a dry-run sync reports any post
+  out of date.
+- **Secrets**: `CLOUDFLARE_API_TOKEN` lives in the GitHub environment
   `cloudflare-production` (admits `main` and `v*` tags); `CF_BEACON_TOKEN` is a repository
   secret; `CLOUDFLARE_ACCOUNT_ID` and `AUTO_DEPLOY` are repository variables.
 - **Analytics**: Cloudflare Web Analytics only. `src/lib/cf-beacon.ts` emits the beacon only
   when the build sets `PUBLIC_CF_BEACON_TOKEN`, which only `deploy.yml` does. CI, previews
   and local builds carry none.
-- **`bun run sync` exits 1 without `VOCASYNC_API_KEY`, even when nothing changed.** So only
-  `deploy.yml` runs it. `ci.yml` (every push and PR) runs the tests, a
-  `VOCASYNC_API_KEY=unused bun run sync --dry-run` that fails unless it reports `0 synced`
-  (a dry run makes no API call; anything else means a post changed without its
-  `audio-map.json` being regenerated and committed), `bun run build` and
-  `bunx wrangler deploy --dry-run`.
+- **The audio-map guard**: `bun run sync` exits 1 without `VOCASYNC_API_KEY`, even when
+  nothing changed, so `ci.yml` (every push and PR) and `deploy.yml` run
+  `VOCASYNC_API_KEY=unused bun run sync --dry-run` and fail unless it reports `0 synced` (a
+  dry run makes no API call; anything else means a post changed without its
+  `audio-map.json` being regenerated and committed). `ci.yml` also runs the tests,
+  `bun run build` and `bunx wrangler deploy --dry-run`.
 - **Preview**: `gh workflow run preview.yml --ref main` builds without the beacon, marks every
   response `X-Robots-Tag: noindex`, and runs `wrangler versions upload --preview-alias preview`
   (the live Worker is untouched), served at
