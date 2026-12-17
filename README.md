@@ -88,11 +88,16 @@ The site is deployed as a static-assets [Cloudflare Worker](https://developers.c
 (`wrangler.jsonc`) by GitHub Actions from `v*` release tags (`.github/workflows/deploy.yml`):
 a tag push deploys while the repository variable `AUTO_DEPLOY` is `true`, and a manual run
 at a tag (`gh workflow run deploy.yml --ref vX.Y.Z`) always does. Pushing to `main` deploys
-nothing. Every push and pull
-request runs `.github/workflows/ci.yml`: the tests (`bun test`), a dry-run sync that fails if
-any post's narration in `src/data/audio-map.json` is out of date, the build, and a wrangler dry
-run. The deploy's secrets (the Cloudflare API token and the VocaSync API key) live in the
-`cloudflare-production` GitHub environment.
+nothing.
+
+Deploys never synthesize narration: the site is built from the committed
+`src/data/audio-map.json`, and no workflow holds a VocaSync API key. After changing a post (or
+its voice, language or format), run `bun run sync` locally and commit `src/data/audio-map.json`
+before tagging a release. Every push and pull request runs `.github/workflows/ci.yml`: the
+tests (`bun test`), a dry-run sync that fails if any post's narration in the map is out of
+date, the build, and a wrangler dry run; the deploy runs the same dry-run check and fails
+rather than synthesize. The deploy's Cloudflare API token lives in the `cloudflare-production`
+GitHub environment.
 
 ## Project Structure
 
