@@ -85,8 +85,10 @@ Open [http://localhost:4321](http://localhost:4321) to see the demo.
 ## Deployment
 
 The site is deployed as a static-assets [Cloudflare Worker](https://developers.cloudflare.com/workers/static-assets/)
-(`wrangler.jsonc`) by GitHub Actions when a `v*` release tag is pushed
-(`.github/workflows/deploy.yml`); pushing to `main` deploys nothing. Every push and pull
+(`wrangler.jsonc`) by GitHub Actions from `v*` release tags (`.github/workflows/deploy.yml`):
+a tag push deploys while the repository variable `AUTO_DEPLOY` is `true`, and a manual run
+at a tag (`gh workflow run deploy.yml --ref vX.Y.Z`) always does. Pushing to `main` deploys
+nothing. Every push and pull
 request runs `.github/workflows/ci.yml`: the tests (`bun test`), a dry-run sync that fails if
 any post's narration in `src/data/audio-map.json` is out of date, the build, and a wrangler dry
 run. The deploy's secrets (the Cloudflare API token and the VocaSync API key) live in the
