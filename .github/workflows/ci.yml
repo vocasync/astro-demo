@@ -5,8 +5,8 @@
 # when nothing changed, and CI has no key. The dry run takes a dummy key: `vocasync sync --dry-run`
 # makes no API call (it stops before synthesis), it only compares each post with
 # src/data/audio-map.json. It must report "0 synced": anything else means a post changed without
-# its narration being regenerated and committed, and the next deploy's real sync would pay to
-# synthesize it.
+# its narration being regenerated and committed. deploy.yml runs the same check and fails
+# rather than synthesize.
 name: ci
 
 on:
@@ -58,7 +58,7 @@ jobs:
           # the CLI colours its output; compare the text without the escape codes
           plain=$(sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/sync-dry-run.txt")
           if ! grep -q "Sync complete: 0 synced," <<<"$plain"; then
-            echo "::error::the dry run would synthesize at least one post: regenerate src/data/audio-map.json (bun run sync) and commit it"
+            echo "::error::src/data/audio-map.json is out of date for at least one post: run \`bun run sync\` locally and commit src/data/audio-map.json"
             exit 1
           fi
 

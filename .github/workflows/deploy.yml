@@ -9,8 +9,11 @@
 #     dropped or throttled the run is never created and does not replay, and a tagged release
 #     silently never deploys. Dispatch against the tag instead (never re-tag):
 #       gh workflow run deploy.yml --ref vX.Y.Z
-# Secrets: CLOUDFLARE_API_TOKEN and VOCASYNC_API_KEY, only in the `cloudflare-production`
-# environment (deployment branches and tags: main, v*), which the deploy job runs in.
+# A deploy never synthesizes narration: it builds from the committed src/data/audio-map.json and
+# fails, before building, if a dry-run sync reports any post out of date (as ci.yml checks on
+# every push). Run `bun run sync` locally and commit the map before tagging.
+# Secret: CLOUDFLARE_API_TOKEN, only in the `cloudflare-production` environment (deployment
+# branches and tags: main, v*), which the deploy job runs in.
 # CF_BEACON_TOKEN (repository level; it is public in every page anyway) is the Cloudflare Web
 # Analytics token: the build passes it as PUBLIC_CF_BEACON_TOKEN, so only production pages load
 # the beacon. Variables: CLOUDFLARE_ACCOUNT_ID, AUTO_DEPLOY.
@@ -57,7 +60,7 @@ jobs:
   deploy:
     needs: check
     if: needs.check.outputs.deploy == 'true'
-    # CLOUDFLARE_API_TOKEN and VOCASYNC_API_KEY live only here
+    # CLOUDFLARE_API_TOKEN lives only here
     environment: cloudflare-production
     # One deploy at a time. The group lives on this job, not the workflow, so a gated run (this
     # job skipped by its `if:`) never takes the slot. cancel-in-progress false: a running deploy
@@ -111,13 +114,21 @@ jobs:
       - name: Install
         run: bun install --frozen-lockfile
 
-      # sync narrates only posts whose audio-map entry is out of date (ci.yml checks there are
-      # none); it needs VOCASYNC_API_KEY even when nothing changed. Each secret reaches only the
-      # step that uses it.
-      - name: Sync
+      # Never a real sync: a deploy must not pay for narration, nor ship audio whose map isn't
+      # committed. The dry run takes a dummy key (the CLI exits 1 without one, even when nothing
+      # changed) and makes no API call; it must report "0 synced", as in ci.yml.
+      - name: Audio map is up to date (sync dry run)
         env:
-          VOCASYNC_API_KEY: ${{ secrets.VOCASYNC_API_KEY }}
-        run: bun run sync
+          VOCASYNC_API_KEY: unused
+        run: |
+          set -o pipefail
+          bun run sync --dry-run | tee "$RUNNER_TEMP/sync-dry-run.txt"
+          # the CLI colours its output; compare the text without the escape codes
+          plain=$(sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/sync-dry-run.txt")
+          if ! grep -q "Sync complete: 0 synced," <<<"$plain"; then
+            echo "::error::src/data/audio-map.json is out of date for at least one post, and a deploy never synthesizes: run \`bun run sync\` locally, commit src/data/audio-map.json, then release a new tag"
+            exit 1
+          fi
 
       - name: Build
         env:
