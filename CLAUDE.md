@@ -47,7 +47,7 @@ bun test             # unit tests (the Cloudflare beacon helper)
   when the build sets `PUBLIC_CF_BEACON_TOKEN`, which only `deploy.yml` does. CI, previews
   and local builds carry none.
 - **The audio-map guard**: `bun run sync` exits 1 without `VOCASYNC_API_KEY`, even when
-  nothing changed, so `ci.yml` (every push and PR) and `deploy.yml` run
+  nothing changed, so `ci.yml` (pushes to `main` and every PR) and `deploy.yml` run
   `VOCASYNC_API_KEY=unused bun run sync --dry-run` and fail unless it reports `0 synced` (a
   dry run makes no API call; anything else means a post changed without its
   `audio-map.json` being regenerated and committed). `ci.yml` also runs the tests,
