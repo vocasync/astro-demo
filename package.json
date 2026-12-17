@@ -6,16 +6,19 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "sync": "vocasync sync"
+    "sync": "vocasync sync",
+    "test": "bun test"
   },
   "dependencies": {
     "@astrojs/mdx": "^4.3.14",
-    "@vercel/analytics": "^2.0.1",
     "@vocasync/astro": "^2.2.0",
     "astro": "^5.18.2",
     "mathjax-full": "^3.2.2",
     "rehype-mathjax": "^7.1.0",
     "remark-math": "^6.0.0",
     "speech-rule-engine": "^4.1.5"
+  },
+  "devDependencies": {
+    "wrangler": "4.171.0"
   }
 }
