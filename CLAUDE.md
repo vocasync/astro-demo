@@ -2,7 +2,8 @@
 
 A demo Astro blog showcasing `@vocasync/astro` (audio narration + word highlighting).
 Lives at `~/projects/vocasync/astro-demo/`; GitHub remote is `vocasync/astro-demo`.
-Deployed as a static site to Vercel (`astro-integration-demo.vocasync.io`).
+Deployed as a static-assets Cloudflare Worker (`vocasync-astro-demo`, `wrangler.jsonc`) at
+`astro-integration-demo.vocasync.io`, by GitHub Actions from a `v*` tag (see Deploy below).
 
 ## Package manager & runtime
 
@@ -13,6 +14,7 @@ bun install
 bun run dev          # astro dev
 bun run build        # astro build
 bun run sync         # vocasync sync — synthesize + align all posts, write audio-map.json
+bun test             # unit tests (the Cloudflare beacon helper)
 ```
 
 ## Plugin dependency: local link vs published
@@ -20,9 +22,37 @@ bun run sync         # vocasync sync — synthesize + align all posts, write aud
 - **Local development of the plugin**: `@vocasync/astro` is linked as `file:../astro`,
   so changes to the plugin's built `dist/` are picked up (run `bun run build` in
   `../astro` after editing it).
-- **Deploy (Vercel)**: must use the **published** `@vocasync/astro` version (Vercel has
-  no `../astro`). Before deploying, point the dependency at the published semver
+- **Deploy and CI**: must use the **published** `@vocasync/astro` version (GitHub Actions
+  has no `../astro`). Before committing, point the dependency at the published semver
   (e.g. `^0.2.0`) — never commit `file:../astro` as the deployed state.
+
+## Deploy (Cloudflare Workers)
+
+- **Production deploys only from a `v*` tag.** Pushing to `main` deploys nothing.
+  `.github/workflows/deploy.yml` runs `bun run sync && bun run build` at the tag and
+  `wrangler deploy`s `dist/`. It fails unless the run is on a `v*` tag (a manual dispatch
+  too) and `package.json`'s version equals the tag. A tag push deploys only while the
+  repository variable `AUTO_DEPLOY` is `true`; otherwise it ends green with a warning.
+  If a tag push never starts a run (a dropped webhook), dispatch it at the tag, never
+  re-tag: `gh workflow run deploy.yml --ref vX.Y.Z`.
+- **Secrets**: `CLOUDFLARE_API_TOKEN` and `VOCASYNC_API_KEY` live in the GitHub environment
+  `cloudflare-production` (admits `main` and `v*` tags); `CF_BEACON_TOKEN` is a repository
+  secret; `CLOUDFLARE_ACCOUNT_ID` and `AUTO_DEPLOY` are repository variables.
+- **Analytics**: Cloudflare Web Analytics only. `src/lib/cf-beacon.ts` emits the beacon only
+  when the build sets `PUBLIC_CF_BEACON_TOKEN`, which only `deploy.yml` does. CI, previews
+  and local builds carry none.
+- **`bun run sync` exits 1 without `VOCASYNC_API_KEY`, even when nothing changed.** So only
+  `deploy.yml` runs it. `ci.yml` (every push and PR) runs the tests, a
+  `VOCASYNC_API_KEY=unused bun run sync --dry-run` that fails unless it reports `0 synced`
+  (a dry run makes no API call; anything else means a post changed without its
+  `audio-map.json` being regenerated and committed), `bun run build` and
+  `bunx wrangler deploy --dry-run`.
+- **Preview**: `gh workflow run preview.yml --ref main` builds without the beacon, marks every
+  response `X-Robots-Tag: noindex`, and runs `wrangler versions upload --preview-alias preview`
+  (the live Worker is untouched), served at
+  `https://preview-vocasync-astro-demo.sayedhfatimi.workers.dev/`.
+- **404**: `src/pages/404.astro` builds `dist/404.html`, which the Worker serves with status 404
+  for any unknown path (`not_found_handling: "404-page"`).
 
 ## Math pipeline
 
