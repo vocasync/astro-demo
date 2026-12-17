@@ -1,6 +1,6 @@
 ---
 import { ClientRouter } from "astro:transitions";
-import Analytics from "@vercel/analytics/astro";
+import { cfBeaconTag } from "../lib/cf-beacon";
 import { demoVersion, pluginVersion } from "../version";
 
 interface Props {
@@ -9,6 +9,9 @@ interface Props {
 }
 
 const { title, description = "A demo blog showcasing VocaSync audio narration with word-level highlighting." } = Astro.props;
+
+// Cloudflare Web Analytics: only production builds (deploy.yml) set the token.
+const beacon = cfBeaconTag(import.meta.env.PUBLIC_CF_BEACON_TOKEN);
 ---
 
 <!doctype html>
@@ -49,7 +52,7 @@ const { title, description = "A demo blog showcasing VocaSync audio narration wi
         Demo v{demoVersion} · <a href="https://www.npmjs.com/package/@vocasync/astro" target="_blank" rel="noopener">@vocasync/astro</a> v{pluginVersion}
       </p>
     </footer>
-    <Analytics />
+    {beacon && <Fragment set:html={beacon} />}
   </body>
 </html>
 
