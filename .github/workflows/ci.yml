@@ -1,0 +1,69 @@
+# Checks every push and pull request: the beacon helper's test, that the committed audio map
+# covers every post (a dry-run sync), the build, and the Worker config (a wrangler dry run, no
+# credentials).
+# The build here is `bun run build` alone: `bun run sync` exits 1 without VOCASYNC_API_KEY even
+# when nothing changed, and CI has no key. The dry run takes a dummy key: `vocasync sync --dry-run`
+# makes no API call (it stops before synthesis), it only compares each post with
+# src/data/audio-map.json. It must report "0 synced": anything else means a post changed without
+# its narration being regenerated and committed, and the next deploy's real sync would pay to
+# synthesize it.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - name: Check out the site
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+
+      - name: Cache bun installs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: Test
+        run: bun test
+
+      - name: Audio map is up to date (sync dry run)
+        env:
+          VOCASYNC_API_KEY: unused
+        run: |
+          set -o pipefail
+          bun run sync --dry-run | tee "$RUNNER_TEMP/sync-dry-run.txt"
+          # the CLI colours its output; compare the text without the escape codes
+          plain=$(sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/sync-dry-run.txt")
+          if ! grep -q "Sync complete: 0 synced," <<<"$plain"; then
+            echo "::error::the dry run would synthesize at least one post: regenerate src/data/audio-map.json (bun run sync) and commit it"
+            exit 1
+          fi
+
+      - name: Build
+        run: bun run build
+
+      - name: Check the Worker config (dry run)
+        run: bunx wrangler deploy --dry-run

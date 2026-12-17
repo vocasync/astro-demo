@@ -1,0 +1,136 @@
+# Builds the site at a release tag and deploys it to the Worker (wrangler.jsonc).
+# Production deploys only from a v* tag, never from a branch: the deploy job fails on any other
+# ref, a manual dispatch included, and fails if package.json's version isn't the tag's.
+# Started by:
+#   - a push of a v* tag: deploys only when the repository variable AUTO_DEPLOY is 'true'
+#     (unset until the site is cut over to this Worker); otherwise the run ends green with a
+#     warning and "deployed nothing" in the job summary;
+#   - workflow_dispatch at a tag: always deploys. The tag push is a webhook event, so if it is
+#     dropped or throttled the run is never created and does not replay, and a tagged release
+#     silently never deploys. Dispatch against the tag instead (never re-tag):
+#       gh workflow run deploy.yml --ref vX.Y.Z
+# Secrets: CLOUDFLARE_API_TOKEN and VOCASYNC_API_KEY, only in the `cloudflare-production`
+# environment (deployment branches and tags: main, v*), which the deploy job runs in.
+# CF_BEACON_TOKEN (repository level; it is public in every page anyway) is the Cloudflare Web
+# Analytics token: the build passes it as PUBLIC_CF_BEACON_TOKEN, so only production pages load
+# the beacon. Variables: CLOUDFLARE_ACCOUNT_ID, AUTO_DEPLOY.
+# The first deploy creates the Worker, with no domain; the custom domain is attached once outside
+# wrangler.jsonc.
+name: deploy
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Decides whether to deploy. A tag push with auto-deploy off stops here, outside the
+  # environment, and says so in the job summary.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      deploy: ${{ steps.decide.outputs.deploy }}
+    steps:
+      - name: Deploy switch (tag pushes need AUTO_DEPLOY)
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          AUTO_DEPLOY: ${{ vars.AUTO_DEPLOY }}
+        run: |
+          if [ "$EVENT" = push ] && [ "$AUTO_DEPLOY" != true ]; then
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Skipped: auto-deploy is off"
+              echo "The repository variable \`AUTO_DEPLOY\` is not \`true\`, so this tag push deployed nothing."
+              echo "Run this workflow by hand at the tag to deploy: \`gh workflow run deploy.yml --ref $GITHUB_REF_NAME\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::auto-deploy is off (AUTO_DEPLOY is not 'true'); $GITHUB_REF_NAME deployed nothing"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    needs: check
+    if: needs.check.outputs.deploy == 'true'
+    # CLOUDFLARE_API_TOKEN and VOCASYNC_API_KEY live only here
+    environment: cloudflare-production
+    # One deploy at a time. The group lives on this job, not the workflow, so a gated run (this
+    # job skipped by its `if:`) never takes the slot. cancel-in-progress false: a running deploy
+    # is never cancelled. preview.yml has its own group.
+    concurrency:
+      group: vocasync-astro-demo-deploy
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      WRANGLER_SEND_METRICS: "false"
+      REF: ${{ github.ref }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Production deploys only from a v* tag
+        run: |
+          case "$REF" in
+            refs/tags/v*) echo "deploying $TAG" ;;
+            *)
+              echo "::error::production deploys only from a v* tag; this run is on $REF. Dispatch it at the tag: gh workflow run deploy.yml --ref vX.Y.Z"
+              exit 1
+              ;;
+          esac
+
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The footer shows package.json's version; a release whose bump was missed fails here.
+      - name: package.json version matches the tag
+        run: |
+          version=$(jq -r .version package.json)
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::package.json at $TAG says '$version', the tag says '${TAG#v}'"
+            exit 1
+          fi
+          echo "package.json: $version"
+
+      - name: Set up bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+
+      - name: Cache bun installs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      # sync narrates only posts whose audio-map entry is out of date (ci.yml checks there are
+      # none); it needs VOCASYNC_API_KEY even when nothing changed.
+      - name: Sync and build
+        env:
+          VOCASYNC_API_KEY: ${{ secrets.VOCASYNC_API_KEY }}
+          PUBLIC_CF_BEACON_TOKEN: ${{ secrets.CF_BEACON_TOKEN }}
+        run: bun run sync && bun run build
+
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          SITE_SHA: ${{ github.sha }}
+        run: bunx wrangler deploy --message "astro-demo $TAG · ${SITE_SHA:0:7}" --tag "$TAG"
+
+      - name: Summary
+        env:
+          SITE_SHA: ${{ github.sha }}
+        run: |
+          {
+            echo "### Deployed astro-demo $TAG"
+            echo "Commit \`${SITE_SHA:0:7}\`, $(find dist -name '*.html' | wc -l) pages."
+          } >> "$GITHUB_STEP_SUMMARY"
