@@ -24,7 +24,7 @@ bun test             # unit tests (the Cloudflare beacon helper)
   `../astro` after editing it).
 - **Deploy and CI**: must use the **published** `@vocasync/astro` version (GitHub Actions
   has no `../astro`). Before committing, point the dependency at the published semver
-  (e.g. `^0.2.0`) — never commit `file:../astro` as the deployed state.
+  (e.g. `^2.2.0`) — never commit `file:../astro` as the deployed state.
 
 ## Deploy (Cloudflare Workers)
 
