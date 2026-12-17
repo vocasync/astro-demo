@@ -82,6 +82,16 @@ bun run dev
 
 Open [http://localhost:4321](http://localhost:4321) to see the demo.
 
+## Deployment
+
+The site is deployed as a static-assets [Cloudflare Worker](https://developers.cloudflare.com/workers/static-assets/)
+(`wrangler.jsonc`) by GitHub Actions when a `v*` release tag is pushed
+(`.github/workflows/deploy.yml`); pushing to `main` deploys nothing. Every push and pull
+request runs `.github/workflows/ci.yml`: the tests (`bun test`), a dry-run sync that fails if
+any post's narration in `src/data/audio-map.json` is out of date, the build, and a wrangler dry
+run. The deploy's secrets (the Cloudflare API token and the VocaSync API key) live in the
+`cloudflare-production` GitHub environment.
+
 ## Project Structure
 
 ```
@@ -96,11 +106,16 @@ vocasync-astro-demo/
 │   ├── layouts/
 │   │   ├── BaseLayout.astro
 │   │   └── ArticleLayout.astro
+│   ├── lib/
+│   │   └── cf-beacon.ts    # Cloudflare Web Analytics beacon (production builds only)
 │   └── pages/
 │       ├── index.astro
+│       ├── themes.astro
+│       ├── 404.astro
 │       └── blog/[slug].astro
-└── public/
-    └── favicon.svg
+├── public/
+│   └── favicon.svg
+└── wrangler.jsonc          # Cloudflare Worker (static assets from dist/)
 ```
 
 ## Customizing
